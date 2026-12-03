@@ -234,6 +234,7 @@ fn capture(
 ) -> thread::JoinHandle<std::io::Result<Vec<u8>>> {
     thread::spawn(move || {
         let mut stdout_log = stdout_log;
+        let mut stdout = utils::cli_output::stdout();
         let mut bytes = Vec::new();
         let mut buffer = [0; 16 * 1024];
         loop {
@@ -253,7 +254,7 @@ fn capture(
                 if stderr {
                     std::io::stderr().write_all(&buffer[..count])?;
                 } else {
-                    std::io::stdout().write_all(&buffer[..count])?;
+                    stdout.write_all(&buffer[..count])?;
                 }
             }
             let retained = (limit.saturating_sub(bytes.len())).min(count);
@@ -261,6 +262,9 @@ fn capture(
             if retained != count {
                 overflow.store(true, Ordering::SeqCst);
             }
+        }
+        if stream && !stderr {
+            stdout.flush()?;
         }
         Ok(bytes)
     })

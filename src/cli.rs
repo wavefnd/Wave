@@ -35,7 +35,7 @@ use llvm::codegen::target::{
     EffectiveTargetOptions, TargetSpec,
 };
 use std::collections::BTreeSet;
-use std::io::Read;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command as ProcessCommand, Stdio};
 use std::{env, fs};
@@ -315,11 +315,11 @@ fn dispatch(mut global: Global, cmd: CliCommand) -> Result<(), CliError> {
 
     match cmd {
         CliCommand::Version => {
-            print_version_for_backend(global.whale.enabled);
+            print_version_for_backend(global.whale.enabled)?;
             Ok(())
         },
         CliCommand::Help => {
-            print_help();
+            print_help()?;
             Ok(())
         },
         CliCommand::Build(build) => {
@@ -594,6 +594,7 @@ fn dispatch_print(
     target_arg: Option<&str>,
     format: PrintFormat,
 ) -> Result<(), CliError> {
+    let mut stdout = utils::cli_output::stdout();
     if global.whale.enabled {
         let values = match item {
             "target-list" | "supported-targets" => vec!["x86_64-unknown-linux-gnu"],
@@ -603,10 +604,10 @@ fn dispatch_print(
         match format {
             PrintFormat::Human => {
                 for value in values {
-                    println!("{value}");
+                    writeln!(stdout, "{value}")?;
                 }
             },
-            PrintFormat::Json => println!("{}", json_string_array(values)),
+            PrintFormat::Json => writeln!(stdout, "{}", json_string_array(values))?,
         }
         return Ok(());
     }
@@ -622,86 +623,87 @@ fn dispatch_print(
 }
 
 fn dispatch_print_human(global: &Global, item: &str, target: &str) -> Result<(), CliError> {
+    let mut stdout = utils::cli_output::stdout();
     match item {
         "host-target" | "default-target" => {
-            println!("{}", host_target_triple());
+            writeln!(stdout, "{}", host_target_triple())?;
             Ok(())
         },
         "host" => {
             validate_target_options_for(&host_target_triple(), &global.llvm)?;
-            print_target_spec_human(global, &host_target_triple());
+            print_target_spec_human(global, &host_target_triple())?;
             Ok(())
         },
         "target-spec" => {
             validate_target_options_for(target, &global.llvm)?;
-            print_target_spec_human(global, target);
+            print_target_spec_human(global, target)?;
             Ok(())
         },
         "target-list" | "supported-targets" => {
             for t in supported_targets() {
-                println!("{}", t);
+                writeln!(stdout, "{}", t)?;
             }
             Ok(())
         },
         "sysroot" => {
             let selection = effective_sysroot_selection(global, target)?;
             if let Some(selection) = selection {
-                println!("{}", selection.path);
+                writeln!(stdout, "{}", selection.path)?;
             } else {
-                println!();
+                writeln!(stdout)?;
             }
             Ok(())
         },
         "std-path" => {
             if let Some(path) = default_std_path(global) {
-                println!("{}", path);
+                writeln!(stdout, "{}", path)?;
             } else {
-                println!();
+                writeln!(stdout)?;
             }
             Ok(())
         },
         "dep-search-paths" => {
             if let Some(path) = default_std_path(global) {
-                println!("{}", path);
+                writeln!(stdout, "{}", path)?;
             }
             Ok(())
         },
         "default-linker" => {
             ensure_supported_target(target)?;
             let target_global = global_with_target(global, target);
-            println!("{}", default_linker_name(&target_global));
+            writeln!(stdout, "{}", default_linker_name(&target_global))?;
             Ok(())
         },
         "supported-input-types" => {
             for t in supported_input_types() {
-                println!("{}", t);
+                writeln!(stdout, "{}", t)?;
             }
             Ok(())
         },
         "supported-emit-kinds" => {
-            println!("check (control-mode)");
+            writeln!(stdout, "check (control-mode)")?;
             for e in supported_artifact_emit_kinds() {
-                println!("{}", e);
+                writeln!(stdout, "{}", e)?;
             }
             Ok(())
         },
         "supported-print-items" => {
             for item in supported_print_items() {
-                println!("{}", item);
+                writeln!(stdout, "{}", item)?;
             }
             Ok(())
         },
         "cpu-list" => {
             let spec = ensure_supported_target(target)?;
             for cpu in spec.cpus {
-                println!("{}", cpu);
+                writeln!(stdout, "{}", cpu)?;
             }
             Ok(())
         },
         "target-features" => {
             let spec = ensure_supported_target(target)?;
             for feat in spec.features {
-                println!("{}", feat);
+                writeln!(stdout, "{}", feat)?;
             }
             Ok(())
         },
@@ -710,9 +712,11 @@ fn dispatch_print_human(global: &Global, item: &str, target: &str) -> Result<(),
 }
 
 fn dispatch_print_json(global: &Global, item: &str, target: &str) -> Result<(), CliError> {
+    let mut stdout = utils::cli_output::stdout();
     match item {
         "vex-capabilities" => {
-            println!(
+            writeln!(
+                stdout,
                 "{}",
                 schema_json(&Value::object([
                     ("schema_version", Value::integer(1)),
@@ -720,77 +724,79 @@ fn dispatch_print_json(global: &Global, item: &str, target: &str) -> Result<(), 
                     ("path_remap", Value::integer(1)),
                     ("source_inputs", Value::integer(1))
                 ]))
-            );
+            )?;
             Ok(())
         },
         "host-target" | "default-target" => {
-            println!("{}", json_string(&host_target_triple()));
+            writeln!(stdout, "{}", json_string(&host_target_triple()))?;
             Ok(())
         },
         "host" => {
             validate_target_options_for(&host_target_triple(), &global.llvm)?;
-            println!("{}", target_spec_json(global, &host_target_triple()));
+            writeln!(stdout, "{}", target_spec_json(global, &host_target_triple()))?;
             Ok(())
         },
         "target-spec" => {
             validate_target_options_for(target, &global.llvm)?;
-            println!("{}", target_spec_json(global, target));
+            writeln!(stdout, "{}", target_spec_json(global, target))?;
             Ok(())
         },
         "target-list" | "supported-targets" => {
-            println!("{}", json_string_array(supported_targets()));
+            writeln!(stdout, "{}", json_string_array(supported_targets()))?;
             Ok(())
         },
         "sysroot" => {
             let selection = effective_sysroot_selection(global, target)?;
-            println!(
+            writeln!(
+                stdout,
                 "{}",
                 schema_json(&Value::optional_string(
                     selection.as_ref().map(|value| value.path.as_str())
                 ))
-            );
+            )?;
             Ok(())
         },
         "std-path" => {
-            println!(
+            writeln!(
+                stdout,
                 "{}",
                 schema_json(&Value::optional_string(default_std_path(global).as_deref()))
-            );
+            )?;
             Ok(())
         },
         "dep-search-paths" => {
             let paths = default_std_path(global).into_iter().collect::<Vec<_>>();
-            println!("{}", schema_json(&Value::strings(&paths)));
+            writeln!(stdout, "{}", schema_json(&Value::strings(&paths)))?;
             Ok(())
         },
         "default-linker" => {
             ensure_supported_target(target)?;
             let target_global = global_with_target(global, target);
-            println!("{}", json_string(&default_linker_name(&target_global)));
+            writeln!(stdout, "{}", json_string(&default_linker_name(&target_global)))?;
             Ok(())
         },
         "supported-input-types" => {
-            println!("{}", json_string_array(supported_input_types()));
+            writeln!(stdout, "{}", json_string_array(supported_input_types()))?;
             Ok(())
         },
         "supported-emit-kinds" => {
             let mut kinds = vec!["check"];
             kinds.extend(supported_artifact_emit_kinds());
-            println!("{}", json_string_array(kinds));
+            writeln!(stdout, "{}", json_string_array(kinds))?;
             Ok(())
         },
         "supported-print-items" => {
-            println!("{}", json_string_array(supported_print_items()));
+            writeln!(stdout, "{}", json_string_array(supported_print_items()))?;
             Ok(())
         },
         "cpu-list" => {
             let spec = ensure_supported_target(target)?;
-            println!("{}", json_string_array(spec.cpus.to_vec()));
+            writeln!(stdout, "{}", json_string_array(spec.cpus.to_vec()))?;
             Ok(())
         },
         "target-features" => {
             let spec = ensure_supported_target(target)?;
-            println!("{}", json_string_array(spec.features.to_vec()));
+            writeln!(stdout, "{}", json_string_array(spec.features.to_vec()))?;
             Ok(())
         },
         _ => Err(CliError::usage(format!("unknown print item: {}", item))),
@@ -4201,36 +4207,43 @@ fn target_spec_info(global: &Global, target: &str) -> TargetSpecInfo {
     }
 }
 
-fn print_target_spec_human(global: &Global, target: &str) {
+fn print_target_spec_human(global: &Global, target: &str) -> io::Result<()> {
+    let mut stdout = utils::cli_output::stdout();
     let spec = target_spec_info(global, target);
     let target_global = global_with_target(global, target);
     let sysroot = effective_sysroot_selection(global, target)
         .expect("target spec rendering requires validated target options");
-    println!("triple: {}", spec.triple);
-    println!("arch: {}", spec.arch);
-    println!("vendor: {}", spec.vendor.as_deref().unwrap_or(""));
-    println!("os: {}", spec.os.as_deref().unwrap_or(""));
-    println!("env: {}", spec.env.as_deref().unwrap_or(""));
-    println!("cpu: {}", spec.cpu);
-    println!("features: {}", spec.features);
-    println!("abi: {}", spec.abi.as_deref().unwrap_or(""));
-    println!("isa: {}", spec.isa.as_deref().unwrap_or(""));
-    println!("object-format: {}", spec.object_format);
-    println!("hosted: {}", spec.hosted);
-    println!("freestanding: {}", !spec.hosted);
-    println!("supported: {}", spec.supported);
-    println!("default-linker: {}", default_linker_name(&target_global));
+    writeln!(stdout, "triple: {}", spec.triple)?;
+    writeln!(stdout, "arch: {}", spec.arch)?;
+    writeln!(stdout, "vendor: {}", spec.vendor.as_deref().unwrap_or(""))?;
+    writeln!(stdout, "os: {}", spec.os.as_deref().unwrap_or(""))?;
+    writeln!(stdout, "env: {}", spec.env.as_deref().unwrap_or(""))?;
+    writeln!(stdout, "cpu: {}", spec.cpu)?;
+    writeln!(stdout, "features: {}", spec.features)?;
+    writeln!(stdout, "abi: {}", spec.abi.as_deref().unwrap_or(""))?;
+    writeln!(stdout, "isa: {}", spec.isa.as_deref().unwrap_or(""))?;
+    writeln!(stdout, "object-format: {}", spec.object_format)?;
+    writeln!(stdout, "hosted: {}", spec.hosted)?;
+    writeln!(stdout, "freestanding: {}", !spec.hosted)?;
+    writeln!(stdout, "supported: {}", spec.supported)?;
+    writeln!(stdout, "default-linker: {}", default_linker_name(&target_global))?;
     if is_darwin_target(target) {
         let versions = macos_versions_for(&global.llvm)
             .expect("target spec requires validated macOS versions");
-        println!("macos-deployment-target: {}", versions.deployment);
-        println!("macos-sdk-version: {}", versions.sdk);
+        writeln!(stdout, "macos-deployment-target: {}", versions.deployment)?;
+        writeln!(stdout, "macos-sdk-version: {}", versions.sdk)?;
     }
-    println!("sysroot: {}", sysroot.as_ref().map(|value| value.path.as_str()).unwrap_or(""));
-    println!(
+    writeln!(
+        stdout,
+        "sysroot: {}",
+        sysroot.as_ref().map(|value| value.path.as_str()).unwrap_or("")
+    )?;
+    writeln!(
+        stdout,
         "sysroot-source: {}",
         sysroot.as_ref().map(|value| value.source.as_str()).unwrap_or("")
-    );
+    )?;
+    Ok(())
 }
 
 fn target_spec_json(global: &Global, target: &str) -> String {
@@ -4637,223 +4650,308 @@ fn default_std_path(global: &Global) -> Option<String> {
     utils::paths::default_std_root_dir().map(|path| path.to_string_lossy().into_owned())
 }
 
-pub fn print_usage() {
-    println!(
+pub fn print_usage() -> io::Result<()> {
+    write_usage(&mut utils::cli_output::stdout())
+}
+
+fn write_usage(stdout: &mut impl Write) -> io::Result<()> {
+    writeln!(
+        stdout,
         "\n{} {}",
         "Usage:".color("255,71,71"),
         "wavec [global-options] <command> [command-options]"
-    );
+    )
 }
 
-pub fn print_version() {
-    print_version_for_backend(false);
+pub fn print_version() -> io::Result<()> {
+    print_version_for_backend(false)
 }
 
-fn print_version_for_backend(whale: bool) {
+fn print_version_for_backend(whale: bool) -> io::Result<()> {
+    let mut stdout = utils::cli_output::stdout();
     let os = format!("({})", get_os_pretty_name()).color("117,117,117");
 
-    println!("{} {} {}", "wavec".color("2,161,47"), version::version().color("2,161,47"), os);
+    writeln!(
+        stdout,
+        "{} {} {}",
+        "wavec".color("2,161,47"),
+        version::version().color("2,161,47"),
+        os
+    )?;
 
     if whale {
-        println!("  backend: Whale IR (experimental, Linux amd64, O0)");
+        writeln!(stdout, "  backend: Whale IR (experimental, Linux amd64, O0)")?;
     } else if let Some(backend) = llvm::backend() {
-        println!("  backend: {}", backend.color("117,117,117"));
+        writeln!(stdout, "  backend: {}", backend.color("117,117,117"))?;
     } else {
-        println!("{}", "  backend: unknown backend".color("117,117,117"));
+        writeln!(stdout, "{}", "  backend: unknown backend".color("117,117,117"))?;
     }
+    Ok(())
 }
 
-pub fn print_help() {
-    println!("Build-system contracts: --package-graph-stdin, --remap-path-prefix=<real>=<logical>; print vex-capabilities --format=json");
-    println!("{}", "Wave Compiler".color("145,161,2"));
-    print_usage();
+pub fn print_help() -> io::Result<()> {
+    let mut stdout = utils::cli_output::stdout();
+    writeln!(stdout, "Build-system contracts: --package-graph-stdin, --remap-path-prefix=<real>=<logical>; print vex-capabilities --format=json")?;
+    writeln!(stdout, "{}", "Wave Compiler".color("145,161,2"))?;
+    write_usage(&mut stdout)?;
 
-    println!("\nCommands:");
-    println!(
+    writeln!(stdout, "\nCommands:")?;
+    writeln!(
+        stdout,
         "  {:<22} {}",
         "build <input...>".color("38,139,235"),
         "Build/check/link/run pipeline (flag-driven)"
-    );
-    println!("  {:<22} {}", "check <file>".color("38,139,235"), "Alias: build <file> --emit=check");
-    println!(
+    )?;
+    writeln!(
+        stdout,
+        "  {:<22} {}",
+        "check <file>".color("38,139,235"),
+        "Alias: build <file> --emit=check"
+    )?;
+    writeln!(
+        stdout,
         "  {:<22} {}",
         "run <file>".color("38,139,235"),
         "Alias: build <file> --run (supports `-- <args...>`)"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<22} {}",
         "print <item>".color("38,139,235"),
         "Print compiler/toolchain capability item"
-    );
-    println!(
+    )?;
+    writeln!(stdout,
         "  {:<22} {}",
         "install std".color("38,139,235"),
         "Install compiler-pinned std; --ref <commit-or-ref> overrides with compatibility validation"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<22} {}",
         "update std".color("38,139,235"),
         "Restore compiler-pinned std; --ref <commit-or-ref> selects a compatible revision"
-    );
-    println!("  {:<22} {}", "--version".color("38,139,235"), "Show version");
-    println!("  {:<22} {}", "--help".color("38,139,235"), "Show help");
+    )?;
+    writeln!(stdout, "  {:<22} {}", "--version".color("38,139,235"), "Show version")?;
+    writeln!(stdout, "  {:<22} {}", "--help".color("38,139,235"), "Show help")?;
 
-    println!("\nBackend selection:");
-    println!(
+    writeln!(stdout, "\nBackend selection:")?;
+    writeln!(
+        stdout,
         "  --whale                  Experimental Whale IR (Linux amd64, O0); LLVM is the default"
-    );
-    println!("\nBuild options:");
-    println!(
+    )?;
+    writeln!(stdout, "\nBuild options:")?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--ast-format=<format>".color("38,139,235"),
         "wson (default), json, sexpr for --emit=ast"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--emit=<kinds>".color("38,139,235"),
         "check, ast, ir, bc, asm, obj, bin (check must be alone)"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--input-type=<kind>".color("38,139,235"),
         "wave, ir, bc, asm, obj, archive (forced type for all inputs)"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--link-only".color("38,139,235"),
         "Link object inputs only (requires emit=bin)"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--run".color("38,139,235"),
         "Run linked binary (requires emit includes bin)"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "-- <args...>".color("38,139,235"),
         "Forward run-time arguments to executable (with --run)"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--freestanding".color("38,139,235"),
         "Kernel/OS-style link defaults (no default libc/libm)"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--entry <symbol>".color("38,139,235"),
         "Set linker entry symbol (link stage only)"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--linker-script <path>".color("38,139,235"),
         "Pass linker script path via -Wl,-T,<path>"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--no-start-files".color("38,139,235"),
         "Pass -nostartfiles to linker (link stage only)"
-    );
-    println!("  {:<24} {}", "-o <file>".color("38,139,235"), "Output file");
-    println!(
+    )?;
+    writeln!(stdout, "  {:<24} {}", "-o <file>".color("38,139,235"), "Output file")?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--out-dir <dir>".color("38,139,235"),
         "Output directory for emitted artifacts"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--target-dir <dir>".color("38,139,235"),
         "Intermediate/default artifact root"
-    );
-    println!("  {:<24} {}", "--dry-run".color("38,139,235"), "Plan only, no compile/link/exec");
-    println!(
+    )?;
+    writeln!(
+        stdout,
+        "  {:<24} {}",
+        "--dry-run".color("38,139,235"),
+        "Plan only, no compile/link/exec"
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--macos-deployment-target".color("38,139,235"),
         "macOS minimum (flag > MACOSX_DEPLOYMENT_TARGET > 11.0)"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--macos-sdk-version".color("38,139,235"),
         "macOS SDK version (flag > env > SDK root > discovered SDK)"
-    );
-    println!("  {:<24} {}", "--error-format=...".color("38,139,235"), "human, json");
+    )?;
+    writeln!(stdout, "  {:<24} {}", "--error-format=...".color("38,139,235"), "human, json")?;
 
-    println!("\nLink mode options:");
-    println!(
+    writeln!(stdout, "\nLink mode options:")?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--shared".color("38,139,235"),
         "Build shared output (conflicts with --run)"
-    );
-    println!("  {:<24} {}", "--static".color("38,139,235"), "Request static link mode");
-    println!("  {:<24} {}", "--pie".color("38,139,235"), "Enable PIE mode");
-    println!("  {:<24} {}", "--no-pie".color("38,139,235"), "Disable PIE mode");
+    )?;
+    writeln!(stdout, "  {:<24} {}", "--static".color("38,139,235"), "Request static link mode")?;
+    writeln!(stdout, "  {:<24} {}", "--pie".color("38,139,235"), "Enable PIE mode")?;
+    writeln!(stdout, "  {:<24} {}", "--no-pie".color("38,139,235"), "Disable PIE mode")?;
 
-    println!("\nGlobal options:");
-    println!(
+    writeln!(stdout, "\nGlobal options:")?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "-O0..-O3/-Os/-Oz/-Ofast".color("38,139,235"),
         "Optimization level (default: -O0)"
-    );
-    println!("  {:<24} {}", "--debug-wave=...".color("38,139,235"), "tokens,ast,ir,mc,hex,all");
-    println!("  {:<24} {}", "--link=<lib>".color("38,139,235"), "Link library");
-    println!("  {:<24} {}", "-L <path>".color("38,139,235"), "Library search path");
-    println!(
+    )?;
+    writeln!(
+        stdout,
+        "  {:<24} {}",
+        "--debug-wave=...".color("38,139,235"),
+        "tokens,ast,ir,mc,hex,all"
+    )?;
+    writeln!(stdout, "  {:<24} {}", "--link=<lib>".color("38,139,235"), "Link library")?;
+    writeln!(stdout, "  {:<24} {}", "-L <path>".color("38,139,235"), "Library search path")?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--std-root=<path>".color("38,139,235"),
         "Explicit standard-library root (no fallback)"
-    );
-    println!("  {:<24} {}", "--dep-root=<path>".color("38,139,235"), "Dependency root directory");
-    println!(
+    )?;
+    writeln!(
+        stdout,
+        "  {:<24} {}",
+        "--dep-root=<path>".color("38,139,235"),
+        "Dependency root directory"
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--dep=<name>=<path>".color("38,139,235"),
         "Explicit dependency mapping"
-    );
+    )?;
 
-    println!("\nLLVM/backend options:");
-    println!("  {:<24} {}", "--target=<triple>".color("38,139,235"), "Target triple");
-    println!("  {:<24} {}", "--cpu=<name>".color("38,139,235"), "Target CPU");
-    println!("  {:<24} {}", "--features=<csv>".color("38,139,235"), "Target features");
-    println!("  {:<24} {}", "--abi=<name>".color("38,139,235"), "Target ABI");
-    println!(
+    writeln!(stdout, "\nLLVM/backend options:")?;
+    writeln!(stdout, "  {:<24} {}", "--target=<triple>".color("38,139,235"), "Target triple")?;
+    writeln!(stdout, "  {:<24} {}", "--cpu=<name>".color("38,139,235"), "Target CPU")?;
+    writeln!(stdout, "  {:<24} {}", "--features=<csv>".color("38,139,235"), "Target features")?;
+    writeln!(stdout, "  {:<24} {}", "--abi=<name>".color("38,139,235"), "Target ABI")?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--sysroot=<path>".color("38,139,235"),
         "Override the detected target sysroot"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "-C linker=<path>".color("38,139,235"),
         "Override linker executable (default: bundled LLD)"
-    );
-    println!("  {:<24} {}", "-C link-arg=<arg>".color("38,139,235"), "Append raw linker argument");
-    println!(
+    )?;
+    writeln!(
+        stdout,
+        "  {:<24} {}",
+        "-C link-arg=<arg>".color("38,139,235"),
+        "Append raw linker argument"
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "-C link-sysroot=<path>".color("38,139,235"),
         "Set linker sysroot as --sysroot=<path>"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "-C relocation-model=<m>".color("38,139,235"),
         "relocation model for compatibility checks"
-    );
-    println!("  {:<24} {}", "-C no-default-libs".color("38,139,235"), "Disable automatic -lc -lm");
+    )?;
+    writeln!(
+        stdout,
+        "  {:<24} {}",
+        "-C no-default-libs".color("38,139,235"),
+        "Disable automatic -lc -lm"
+    )?;
 
-    println!("\nPrint items:");
-    println!("  {:<24} {}", "target-spec".color("38,139,235"), "Target metadata for build tools");
-    println!("  {:<24} {}", "supported-targets".color("38,139,235"), "Supported target triples");
-    println!(
+    writeln!(stdout, "\nPrint items:")?;
+    writeln!(
+        stdout,
+        "  {:<24} {}",
+        "target-spec".color("38,139,235"),
+        "Target metadata for build tools"
+    )?;
+    writeln!(
+        stdout,
+        "  {:<24} {}",
+        "supported-targets".color("38,139,235"),
+        "Supported target triples"
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "supported-input-types".color("38,139,235"),
         "Input kinds accepted by build"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "supported-emit-kinds".color("38,139,235"),
         "Emit kinds accepted by build"
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "  {:<24} {}",
         "--format=json".color("38,139,235"),
         "Machine-readable print output for Vex/tooling"
-    );
+    )?;
+    Ok(())
 }
 
 #[cfg(all(test, any(feature = "llvm-target-riscv", feature = "llvm-target-loongarch")))]

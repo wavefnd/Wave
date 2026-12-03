@@ -30,7 +30,9 @@ fn main() {
             eprintln!("{}", e);
         }
         if !json_errors && matches!(e, wavec::errors::CliError::Usage(_)) {
-            wavec::cli::print_usage();
+            if let Err(error) = wavec::cli::print_usage() {
+                eprintln!("could not write usage to stdout: {error}");
+            }
         }
         process::exit(e.exit_code());
     }

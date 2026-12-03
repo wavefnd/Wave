@@ -15,6 +15,7 @@
 //! Keep this crate independent of frontend and backend types so formatting,
 //! terminal color, and serialization helpers remain reusable at every compiler layer.
 
+pub mod cli_output;
 pub mod colorex;
 pub mod const_int;
 pub mod display_width;
