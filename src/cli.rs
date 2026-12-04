@@ -4657,9 +4657,8 @@ pub fn print_usage() -> io::Result<()> {
 fn write_usage(stdout: &mut impl Write) -> io::Result<()> {
     writeln!(
         stdout,
-        "\n{} {}",
-        "Usage:".color("255,71,71"),
-        "wavec [global-options] <command> [command-options]"
+        "\n{} wavec [global-options] <command> [command-options]",
+        "Usage:".color("255,71,71")
     )
 }
 
@@ -4698,41 +4697,32 @@ pub fn print_help() -> io::Result<()> {
     writeln!(stdout, "\nCommands:")?;
     writeln!(
         stdout,
-        "  {:<22} {}",
-        "build <input...>".color("38,139,235"),
-        "Build/check/link/run pipeline (flag-driven)"
+        "  {:<22} Build/check/link/run pipeline (flag-driven)",
+        "build <input...>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<22} {}",
-        "check <file>".color("38,139,235"),
-        "Alias: build <file> --emit=check"
+        "  {:<22} Alias: build <file> --emit=check",
+        "check <file>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<22} {}",
-        "run <file>".color("38,139,235"),
-        "Alias: build <file> --run (supports `-- <args...>`)"
+        "  {:<22} Alias: build <file> --run (supports `-- <args...>`)",
+        "run <file>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<22} {}",
-        "print <item>".color("38,139,235"),
-        "Print compiler/toolchain capability item"
+        "  {:<22} Print compiler/toolchain capability item",
+        "print <item>".color("38,139,235")
     )?;
-    writeln!(stdout,
-        "  {:<22} {}",
-        "install std".color("38,139,235"),
-        "Install compiler-pinned std; --ref <commit-or-ref> overrides with compatibility validation"
-    )?;
+    writeln!(stdout, "  {:<22} Install compiler-pinned std; --ref <commit-or-ref> overrides with compatibility validation", "install std".color("38,139,235"))?;
     writeln!(
         stdout,
-        "  {:<22} {}",
-        "update std".color("38,139,235"),
-        "Restore compiler-pinned std; --ref <commit-or-ref> selects a compatible revision"
+        "  {:<22} Restore compiler-pinned std; --ref <commit-or-ref> selects a compatible revision",
+        "update std".color("38,139,235")
     )?;
-    writeln!(stdout, "  {:<22} {}", "--version".color("38,139,235"), "Show version")?;
-    writeln!(stdout, "  {:<22} {}", "--help".color("38,139,235"), "Show help")?;
+    writeln!(stdout, "  {:<22} Show version", "--version".color("38,139,235"))?;
+    writeln!(stdout, "  {:<22} Show help", "--help".color("38,139,235"))?;
 
     writeln!(stdout, "\nBackend selection:")?;
     writeln!(
@@ -4742,214 +4732,170 @@ pub fn print_help() -> io::Result<()> {
     writeln!(stdout, "\nBuild options:")?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--ast-format=<format>".color("38,139,235"),
-        "wson (default), json, sexpr for --emit=ast"
+        "  {:<24} wson (default), json, sexpr for --emit=ast",
+        "--ast-format=<format>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--emit=<kinds>".color("38,139,235"),
-        "check, ast, ir, bc, asm, obj, bin (check must be alone)"
+        "  {:<24} check, ast, ir, bc, asm, obj, bin (check must be alone)",
+        "--emit=<kinds>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--input-type=<kind>".color("38,139,235"),
-        "wave, ir, bc, asm, obj, archive (forced type for all inputs)"
+        "  {:<24} wave, ir, bc, asm, obj, archive (forced type for all inputs)",
+        "--input-type=<kind>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--link-only".color("38,139,235"),
-        "Link object inputs only (requires emit=bin)"
+        "  {:<24} Link object inputs only (requires emit=bin)",
+        "--link-only".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--run".color("38,139,235"),
-        "Run linked binary (requires emit includes bin)"
+        "  {:<24} Run linked binary (requires emit includes bin)",
+        "--run".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "-- <args...>".color("38,139,235"),
-        "Forward run-time arguments to executable (with --run)"
+        "  {:<24} Forward run-time arguments to executable (with --run)",
+        "-- <args...>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--freestanding".color("38,139,235"),
-        "Kernel/OS-style link defaults (no default libc/libm)"
+        "  {:<24} Kernel/OS-style link defaults (no default libc/libm)",
+        "--freestanding".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--entry <symbol>".color("38,139,235"),
-        "Set linker entry symbol (link stage only)"
+        "  {:<24} Set linker entry symbol (link stage only)",
+        "--entry <symbol>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--linker-script <path>".color("38,139,235"),
-        "Pass linker script path via -Wl,-T,<path>"
+        "  {:<24} Pass linker script path via -Wl,-T,<path>",
+        "--linker-script <path>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--no-start-files".color("38,139,235"),
-        "Pass -nostartfiles to linker (link stage only)"
+        "  {:<24} Pass -nostartfiles to linker (link stage only)",
+        "--no-start-files".color("38,139,235")
     )?;
-    writeln!(stdout, "  {:<24} {}", "-o <file>".color("38,139,235"), "Output file")?;
+    writeln!(stdout, "  {:<24} Output file", "-o <file>".color("38,139,235"))?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--out-dir <dir>".color("38,139,235"),
-        "Output directory for emitted artifacts"
-    )?;
-    writeln!(
-        stdout,
-        "  {:<24} {}",
-        "--target-dir <dir>".color("38,139,235"),
-        "Intermediate/default artifact root"
+        "  {:<24} Output directory for emitted artifacts",
+        "--out-dir <dir>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--dry-run".color("38,139,235"),
-        "Plan only, no compile/link/exec"
+        "  {:<24} Intermediate/default artifact root",
+        "--target-dir <dir>".color("38,139,235")
+    )?;
+    writeln!(stdout, "  {:<24} Plan only, no compile/link/exec", "--dry-run".color("38,139,235"))?;
+    writeln!(
+        stdout,
+        "  {:<24} macOS minimum (flag > MACOSX_DEPLOYMENT_TARGET > 11.0)",
+        "--macos-deployment-target".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--macos-deployment-target".color("38,139,235"),
-        "macOS minimum (flag > MACOSX_DEPLOYMENT_TARGET > 11.0)"
+        "  {:<24} macOS SDK version (flag > env > SDK root > discovered SDK)",
+        "--macos-sdk-version".color("38,139,235")
     )?;
-    writeln!(
-        stdout,
-        "  {:<24} {}",
-        "--macos-sdk-version".color("38,139,235"),
-        "macOS SDK version (flag > env > SDK root > discovered SDK)"
-    )?;
-    writeln!(stdout, "  {:<24} {}", "--error-format=...".color("38,139,235"), "human, json")?;
+    writeln!(stdout, "  {:<24} human, json", "--error-format=...".color("38,139,235"))?;
 
     writeln!(stdout, "\nLink mode options:")?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--shared".color("38,139,235"),
-        "Build shared output (conflicts with --run)"
+        "  {:<24} Build shared output (conflicts with --run)",
+        "--shared".color("38,139,235")
     )?;
-    writeln!(stdout, "  {:<24} {}", "--static".color("38,139,235"), "Request static link mode")?;
-    writeln!(stdout, "  {:<24} {}", "--pie".color("38,139,235"), "Enable PIE mode")?;
-    writeln!(stdout, "  {:<24} {}", "--no-pie".color("38,139,235"), "Disable PIE mode")?;
+    writeln!(stdout, "  {:<24} Request static link mode", "--static".color("38,139,235"))?;
+    writeln!(stdout, "  {:<24} Enable PIE mode", "--pie".color("38,139,235"))?;
+    writeln!(stdout, "  {:<24} Disable PIE mode", "--no-pie".color("38,139,235"))?;
 
     writeln!(stdout, "\nGlobal options:")?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "-O0..-O3/-Os/-Oz/-Ofast".color("38,139,235"),
-        "Optimization level (default: -O0)"
+        "  {:<24} Optimization level (default: -O0)",
+        "-O0..-O3/-Os/-Oz/-Ofast".color("38,139,235")
+    )?;
+    writeln!(stdout, "  {:<24} tokens,ast,ir,mc,hex,all", "--debug-wave=...".color("38,139,235"))?;
+    writeln!(stdout, "  {:<24} Link library", "--link=<lib>".color("38,139,235"))?;
+    writeln!(stdout, "  {:<24} Library search path", "-L <path>".color("38,139,235"))?;
+    writeln!(
+        stdout,
+        "  {:<24} Explicit standard-library root (no fallback)",
+        "--std-root=<path>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--debug-wave=...".color("38,139,235"),
-        "tokens,ast,ir,mc,hex,all"
-    )?;
-    writeln!(stdout, "  {:<24} {}", "--link=<lib>".color("38,139,235"), "Link library")?;
-    writeln!(stdout, "  {:<24} {}", "-L <path>".color("38,139,235"), "Library search path")?;
-    writeln!(
-        stdout,
-        "  {:<24} {}",
-        "--std-root=<path>".color("38,139,235"),
-        "Explicit standard-library root (no fallback)"
+        "  {:<24} Dependency root directory",
+        "--dep-root=<path>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--dep-root=<path>".color("38,139,235"),
-        "Dependency root directory"
-    )?;
-    writeln!(
-        stdout,
-        "  {:<24} {}",
-        "--dep=<name>=<path>".color("38,139,235"),
-        "Explicit dependency mapping"
+        "  {:<24} Explicit dependency mapping",
+        "--dep=<name>=<path>".color("38,139,235")
     )?;
 
     writeln!(stdout, "\nLLVM/backend options:")?;
-    writeln!(stdout, "  {:<24} {}", "--target=<triple>".color("38,139,235"), "Target triple")?;
-    writeln!(stdout, "  {:<24} {}", "--cpu=<name>".color("38,139,235"), "Target CPU")?;
-    writeln!(stdout, "  {:<24} {}", "--features=<csv>".color("38,139,235"), "Target features")?;
-    writeln!(stdout, "  {:<24} {}", "--abi=<name>".color("38,139,235"), "Target ABI")?;
+    writeln!(stdout, "  {:<24} Target triple", "--target=<triple>".color("38,139,235"))?;
+    writeln!(stdout, "  {:<24} Target CPU", "--cpu=<name>".color("38,139,235"))?;
+    writeln!(stdout, "  {:<24} Target features", "--features=<csv>".color("38,139,235"))?;
+    writeln!(stdout, "  {:<24} Target ABI", "--abi=<name>".color("38,139,235"))?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "--sysroot=<path>".color("38,139,235"),
-        "Override the detected target sysroot"
+        "  {:<24} Override the detected target sysroot",
+        "--sysroot=<path>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "-C linker=<path>".color("38,139,235"),
-        "Override linker executable (default: bundled LLD)"
+        "  {:<24} Override linker executable (default: bundled LLD)",
+        "-C linker=<path>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "-C link-arg=<arg>".color("38,139,235"),
-        "Append raw linker argument"
+        "  {:<24} Append raw linker argument",
+        "-C link-arg=<arg>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "-C link-sysroot=<path>".color("38,139,235"),
-        "Set linker sysroot as --sysroot=<path>"
+        "  {:<24} Set linker sysroot as --sysroot=<path>",
+        "-C link-sysroot=<path>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "-C relocation-model=<m>".color("38,139,235"),
-        "relocation model for compatibility checks"
+        "  {:<24} relocation model for compatibility checks",
+        "-C relocation-model=<m>".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "-C no-default-libs".color("38,139,235"),
-        "Disable automatic -lc -lm"
+        "  {:<24} Disable automatic -lc -lm",
+        "-C no-default-libs".color("38,139,235")
     )?;
 
     writeln!(stdout, "\nPrint items:")?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "target-spec".color("38,139,235"),
-        "Target metadata for build tools"
+        "  {:<24} Target metadata for build tools",
+        "target-spec".color("38,139,235")
+    )?;
+    writeln!(stdout, "  {:<24} Supported target triples", "supported-targets".color("38,139,235"))?;
+    writeln!(
+        stdout,
+        "  {:<24} Input kinds accepted by build",
+        "supported-input-types".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "supported-targets".color("38,139,235"),
-        "Supported target triples"
+        "  {:<24} Emit kinds accepted by build",
+        "supported-emit-kinds".color("38,139,235")
     )?;
     writeln!(
         stdout,
-        "  {:<24} {}",
-        "supported-input-types".color("38,139,235"),
-        "Input kinds accepted by build"
-    )?;
-    writeln!(
-        stdout,
-        "  {:<24} {}",
-        "supported-emit-kinds".color("38,139,235"),
-        "Emit kinds accepted by build"
-    )?;
-    writeln!(
-        stdout,
-        "  {:<24} {}",
-        "--format=json".color("38,139,235"),
-        "Machine-readable print output for Vex/tooling"
+        "  {:<24} Machine-readable print output for Vex/tooling",
+        "--format=json".color("38,139,235")
     )?;
     Ok(())
 }
