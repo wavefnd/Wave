@@ -36,7 +36,7 @@ Wave is not a C dialect and does not aim for C source compatibility. It is a new
 - **Cross-target compilation.** Generate code for x86-64, AArch64, RISC-V 64, LoongArch64, and WebAssembly from supported compiler hosts.
 - **Tool-friendly interfaces.** Query targets and compiler capabilities in human-readable or JSON form for build tools and editors.
 
-Wave is under active alpha development (`0.0.1-alpha-dev`). Syntax and toolchain contracts are being stabilized and may still change between releases.
+The current compiler version is `0.0.1-alpha`. Syntax and toolchain contracts are being stabilized and may still change between releases.
 
 ## A first Wave program
 
@@ -295,7 +295,7 @@ compiler-diagnostic stream.
 
 ## Experimental Whale backend
 
-Development is now `0.0.1-alpha-dev`. LLVM remains the default backend. The
+LLVM is the default backend in `0.0.1-alpha`. The
 existing `--whale` flag selects the initial Linux amd64, O0 integration:
 
 ```shell

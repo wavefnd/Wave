@@ -931,7 +931,7 @@ dependencies = [
 
 [[package]]
 name = "wavec"
-version = "0.0.1-alpha-dev"
+version = "0.0.1-alpha"
 dependencies = [
  "error",
  "hir",

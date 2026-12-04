@@ -151,8 +151,7 @@ fn imported_member_access_reports_the_declaration_file() {
 #[test]
 fn syntax_only_output_exposes_member_modifiers_and_qualified_contracts() {
     let case = Case::new();
-    let source = "struct Item { id: i32; priv value: i32; }\n\
-                  proto gfx::Renderer : Item { protected fun render(s: ptr<Item>) {} }";
+    let source = include_str!("cases/shared/test145.wave");
     fs::write(case.root.join("main.wave"), source).unwrap();
     let output =
         case.run(&["build", "main.wave", "--emit=ast", "--ast-format=json", "--out-dir", "."]);
@@ -175,6 +174,7 @@ fn syntax_only_output_exposes_member_modifiers_and_qualified_contracts() {
     assert_eq!(names, ["gfx", "Renderer"]);
     let methods = nodes[1].get_arr("methods").unwrap();
     assert_eq!(methods[0].get("member_access").unwrap().get_str("modifier"), Some("protected"));
+    case.error(source, "priv value", "member access modifier `priv`");
 }
 
 #[test]

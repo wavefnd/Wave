@@ -163,7 +163,7 @@ impl Metadata {
         {
             return Err(error("artifact metadata requires compile runner"));
         }
-        if !["obj", "asm", "ir", "bc"].contains(&metadata.emit.as_str()) {
+        if !["obj", "asm", "ir", "bc", "ast"].contains(&metadata.emit.as_str()) {
             return Err(error("invalid artifact emit mode"));
         }
         let fixtures = [
@@ -451,6 +451,12 @@ fn verify_artifact(path: &Path, metadata: &Metadata, target: Option<&str>) -> Re
     if !path.is_file() {
         return Err(error(format!("compiler did not produce artifact {}", path.display())));
     }
+    if metadata.emit == "ast" {
+        let ast = config::read_json(path)?;
+        if ast.get_str("stage") != Some("parsed") || ast.get_arr("nodes").is_none() {
+            return Err(error("expected a parsed Wave AST"));
+        }
+    }
     if metadata.emit == "obj" {
         if target.is_some_and(|v| v.starts_with("wasm"))
             || metadata.object_arch.as_deref().is_some_and(|a| a.starts_with("wasm"))
@@ -560,6 +566,7 @@ fn run_one(source: &Path, metadata: &Metadata, options: &Options, row: &mut Valu
     }
     let emit = if compile { metadata.emit.as_str() } else { "exe" };
     let suffix = match emit {
+        "ast" => "ast.json",
         "obj" => "o",
         "asm" => "s",
         "ir" => "ll",
@@ -596,6 +603,9 @@ fn run_one(source: &Path, metadata: &Metadata, options: &Options, row: &mut Valu
     }
     if compile {
         args.push(format!("--emit={emit}").into());
+        if emit == "ast" {
+            args.push("--ast-format=json".into());
+        }
     } else if ["qemu", "wasm"].contains(&mode) {
         args.push("--emit=obj,bin".into());
     }

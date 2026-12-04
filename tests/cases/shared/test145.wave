@@ -1,0 +1,11 @@
+// wave-test: mode=build, runner=compile, runtime=compile, emit=ast
+// Explicit member access and named contracts currently stop at the parsed AST.
+struct Item {
+    id: i32;
+    priv value: i32;
+    pub fun read(s: Item) -> i32 { return s.value; }
+}
+
+proto gfx::Renderer : Item {
+    protected fun render(s: ptr<Item>) {}
+}

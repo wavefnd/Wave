@@ -118,6 +118,48 @@ fn cache_outputs_identify_only_the_immutable_freebsd_inputs() {
     assert_eq!(fields["key"], prefix);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn runtime_reuses_the_pinned_image_and_keeps_unpacked_bytes_out_of_the_cache() {
+    use std::{fs, process::Command};
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let cache = root.join("cache");
+    let work = root.join("work");
+    fs::create_dir(&cache).unwrap();
+    fs::create_dir_all(root.join("tools/ci")).unwrap();
+    let raw = root.join("image.qcow2");
+    fs::write(&raw, b"image fixture").unwrap();
+    let xz = Command::new("xz").arg("-c").arg(raw).output().unwrap();
+    assert!(xz.status.success());
+    let archive = cache.join("image.qcow2.xz");
+    fs::write(&archive, &xz.stdout).unwrap();
+    let digest = wave_tools::storage::digest(&archive).unwrap();
+    fs::write(
+        root.join("tools/ci/toolchains.json"),
+        format!(r#"{{"FREEBSD_IMAGE":"image.qcow2.xz","FREEBSD_IMAGE_SHA256":"{digest}"}}"#),
+    )
+    .unwrap();
+    let mut fetch = Command::new(env!("CARGO_BIN_EXE_wave-tools"));
+    fetch
+        .env("WAVE_REPOSITORY", root)
+        .args(["freebsd", "fetch-image", "--cache"])
+        .arg(&cache)
+        .arg("--work-dir")
+        .arg(&work);
+    let output = fetch.output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(fs::read(work.join("image.qcow2")).unwrap(), b"image fixture");
+    assert_eq!(fs::read_dir(&cache).unwrap().count(), 1);
+
+    fs::write(&archive, b"bad checksum").unwrap();
+    let output = fetch.output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("checksum mismatch"));
+    assert_eq!(fs::read(work.join("image.qcow2")).unwrap(), b"image fixture");
+}
+
 #[test]
 #[cfg(target_os = "linux")]
 fn base_sysroot_expands_sparse_members_and_keeps_link_validation() {

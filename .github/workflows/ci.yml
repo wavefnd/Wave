@@ -2949,13 +2949,25 @@ jobs:
       run: |
         set -euo pipefail
         "$WAVE_TOOLS" prepare host --target "$WAVE_CI_TARGET" --provision
+    - name: Select pinned FreeBSD input cache
+      id: freebsd-cache
+      shell: bash
+      timeout-minutes: 5
+      run: '"$WAVE_TOOLS" freebsd cache-key --github-output "$GITHUB_OUTPUT"'
+    - name: Restore pinned FreeBSD inputs from the package cache
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ steps.freebsd-cache.outputs.path }}
+        key: ${{ steps.freebsd-cache.outputs.key }}
     - name: Fetch and verify pinned FreeBSD image
       id: image
       shell: bash
       timeout-minutes: 30
+      env:
+        IMAGE_CACHE: ${{ steps.freebsd-cache.outputs.path }}
       run: |
         set -euo pipefail
-        "$WAVE_TOOLS" freebsd fetch-image --work-dir "$RUNNER_TEMP" --provision --github-env "$GITHUB_ENV"
+        "$WAVE_TOOLS" freebsd fetch-image --cache "$IMAGE_CACHE" --work-dir "$RUNNER_TEMP" --provision --github-env "$GITHUB_ENV"
     - name: Build compiler and validate VM reporting
       id: compiler
       shell: bash

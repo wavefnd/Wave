@@ -45,10 +45,8 @@ example, after the final `pre-beta` release, the first `alpha` release starts at
 
 `v0.2.1-pre-beta` is the final public `pre-beta` release.
 
-The repository uses `v0.0.1-alpha-dev` while LLVM and Whale integration is under
-development. LLVM remains the default backend; Whale is selected explicitly
-with `--whale`. The `-dev` suffix is removed when the release is ready to publish
-as `v0.0.1-alpha`.
+The repository version for the first alpha is `v0.0.1-alpha`. LLVM remains the
+default backend. Select Whale explicitly with `--whale`.
 
 The stage transition resets the release counter. Installers must determine the
 latest published release by publication order, not by comparing version numbers.
