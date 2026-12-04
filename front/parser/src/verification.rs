@@ -2142,6 +2142,7 @@ fn analyze_program_types(
     sources: &crate::source::SourceMap,
 ) -> Result<ProgramAnalysis, SemanticDiagnostic> {
     crate::expression_depth::validate(nodes)?;
+    validate_member_access_modifiers(nodes)?;
     duplicates::validate(nodes, sources)?;
     let program = ProgramTypes::collect(nodes).map_err(|(index, message, primary)| {
         let mut diagnostic = semantic_diagnostic_for_top_level(nodes, index, message, primary);
@@ -2243,6 +2244,30 @@ fn analyze_program_types(
         integer_patterns: validator.integer_patterns,
         generic_method_calls: validator.generic_method_calls,
     })
+}
+
+/// Explicit member access is syntax-only until the frontend can enforce it.
+fn validate_member_access_modifiers(nodes: &[ASTNode]) -> Result<(), SemanticDiagnostic> {
+    for (index, node) in nodes.iter().enumerate() {
+        let (field, methods) = match node.unspanned() {
+            ASTNode::Struct(s) => (s.field_access.first().map(|(_, access)| access), &s.methods),
+            ASTNode::ProtoImpl(p) => (None, &p.methods),
+            _ => continue,
+        };
+        if let Some(access) =
+            field.or_else(|| methods.iter().find_map(|m| m.member_access.as_deref()))
+        {
+            let message = format!(
+                "member access modifier `{}` is not supported by semantic checking yet",
+                access.kind.spelling()
+            );
+            let mut diagnostic = semantic_diagnostic_for_top_level(nodes, index, message, None);
+            diagnostic.span = access.span.clone().or(diagnostic.span);
+            diagnostic.help = "inspect the parsed declaration with `build --emit=ast`".into();
+            return Err(diagnostic);
+        }
+    }
+    Ok(())
 }
 
 fn semantic_diagnostic_for_top_level(

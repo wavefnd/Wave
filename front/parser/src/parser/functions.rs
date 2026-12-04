@@ -231,6 +231,7 @@ fn parse_function_with_export_and_receiver(
     let body = extract_body(tokens)?;
     Ok(ASTNode::Function(FunctionNode {
         is_async,
+        member_access: None,
         span: lexer::consumed_span(before, tokens),
         name,
         generic_params,

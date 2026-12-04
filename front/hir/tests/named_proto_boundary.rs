@@ -11,6 +11,7 @@ fn syntax(source: &str) -> Vec<parser::ast::ASTNode> {
 fn named_contracts_are_rejected_at_the_semantic_boundary_with_a_span() {
     for source in [
         "struct Buffer {} proto MissingContract: Buffer { fun value(self) -> i32 { return 7; } } fun main() {}",
+        "struct Buffer {} proto graphics::Renderer: Buffer { fun draw(self) {} } fun main() {}",
         "struct Buffer {} proto First: Buffer { fun value(self) -> i32 { return 7; } } proto Second: Buffer { fun value(self) -> i32 { return 8; } } fun main() {}",
     ] {
         let error = TypedProgram::lower(syntax(source)).unwrap_err();

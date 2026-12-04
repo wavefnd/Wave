@@ -279,7 +279,7 @@ impl Data for VariantCaseNode {
 }
 impl Data for FunctionNode {
     fn data(&self, cx: &Context) -> Value {
-        record(
+        let mut value = record(
             "function",
             vec![
                 ("is_async", self.is_async.data(cx)),
@@ -293,7 +293,19 @@ impl Data for FunctionNode {
                 ("export", self.export.data(cx)),
                 ("visibility", self.visibility.data(cx)),
             ],
-        )
+        );
+        if let Some(access) = &self.member_access {
+            put(&mut value, "member_access", access.data(cx));
+        }
+        value
+    }
+}
+impl Data for MemberAccess {
+    fn data(&self, cx: &Context) -> Value {
+        Value::object([
+            ("modifier", Value::string(self.kind.spelling())),
+            ("span", self.span.data(cx)),
+        ])
     }
 }
 impl Data for ExportAttribute {
@@ -306,7 +318,7 @@ impl Data for ExportAttribute {
 }
 impl Data for StructNode {
     fn data(&self, cx: &Context) -> Value {
-        record(
+        let mut value = record(
             "struct",
             vec![
                 ("name", self.name.data(cx)),
@@ -316,12 +328,16 @@ impl Data for StructNode {
                 ("methods", self.methods.data(cx)),
                 ("visibility", self.visibility.data(cx)),
             ],
-        )
+        );
+        if !self.field_access.is_empty() {
+            put(&mut value, "field_access", self.field_access.data(cx));
+        }
+        value
     }
 }
 impl Data for ProtoImplNode {
     fn data(&self, cx: &Context) -> Value {
-        record(
+        let mut value = record(
             "proto_impl",
             vec![
                 ("name", self.name.data(cx)),
@@ -329,7 +345,11 @@ impl Data for ProtoImplNode {
                 ("methods", self.methods.data(cx)),
                 ("visibility", self.visibility.data(cx)),
             ],
-        )
+        );
+        if self.contract_segment_spans.len() > 1 {
+            put(&mut value, "contract_segment_spans", self.contract_segment_spans.data(cx));
+        }
+        value
     }
 }
 impl Data for FunctionSignature {

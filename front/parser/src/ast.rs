@@ -67,6 +67,30 @@ pub enum Visibility {
     Public,
 }
 
+/// An explicit member modifier, independent of a declaration's module visibility.
+#[derive(Debug, Clone)]
+pub struct MemberAccess {
+    pub kind: MemberAccessKind,
+    pub span: Option<error::SourceSpan>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemberAccessKind {
+    Public,
+    Private,
+    Protected,
+}
+
+impl MemberAccessKind {
+    pub fn spelling(self) -> &'static str {
+        match self {
+            Self::Public => "pub",
+            Self::Private => "priv",
+            Self::Protected => "protected",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct TypeAliasNode {
     pub name: String,
@@ -107,6 +131,7 @@ pub struct VariantCaseNode {
 #[derive(Debug, Clone)]
 pub struct FunctionNode {
     pub is_async: bool,
+    pub member_access: Option<Box<MemberAccess>>,
     pub span: Option<error::SourceSpan>,
     pub name: String,
     pub generic_params: Vec<String>,
@@ -130,6 +155,8 @@ pub struct StructNode {
     pub generic_params: Vec<String>,
     pub fields: Vec<(String, WaveType)>,
     pub field_spans: Vec<Option<error::SourceSpan>>,
+    /// Explicit modifiers keyed by index in `fields`. Unmarked fields have no entry.
+    pub field_access: Vec<(usize, MemberAccess)>,
     pub methods: Vec<FunctionNode>,
     pub visibility: Visibility,
 }
@@ -138,6 +165,8 @@ pub struct StructNode {
 pub struct ProtoImplNode {
     /// Named contract, or None for the existing inherent proto form.
     pub name: Option<String>,
+    /// One span per segment of a named contract, in source order. Empty for inherent proto.
+    pub contract_segment_spans: Vec<Option<error::SourceSpan>>,
     /// The target name includes generic arguments, e.g. Buffer<i32>.
     pub target: String,
     pub methods: Vec<FunctionNode>,
