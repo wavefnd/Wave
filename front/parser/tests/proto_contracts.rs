@@ -88,3 +88,87 @@ fn malformed_named_proto_syntax_has_located_diagnostics() {
 fn incomplete_inherent_proto_preserves_the_existing_diagnostic() {
     failure("proto Buffer {", "method declaration or '}'");
 }
+
+#[test]
+fn qualified_contracts_keep_target_and_each_segment_location() {
+    let source = "pub proto graphics :: render\n :: Renderer : Local<i32> { fun draw(r: ptr<Local<i32>>) {} }";
+    let nodes = parse(source);
+    let cloned = nodes[0].clone();
+    for node in [&nodes[0], &cloned] {
+        let ASTNode::ProtoImpl(contract) = node.unspanned() else { panic!("named proto") };
+        assert_eq!(contract.name.as_deref(), Some("graphics::render::Renderer"));
+        assert_eq!(contract.target, "Local<i32>");
+        assert_eq!(contract.visibility, Visibility::Public);
+        let segments: Vec<_> = contract
+            .contract_segment_spans
+            .iter()
+            .map(|span| {
+                let span = span.as_ref().unwrap();
+                &source[span.start..span.end]
+            })
+            .collect();
+        assert_eq!(segments, ["graphics", "render", "Renderer"]);
+    }
+    for (source, offending) in [
+        ("proto gfx:: : Local {}", ": "),
+        ("proto gfx::123 : Local {}", "123"),
+        ("proto gfx::::Renderer : Local {}", "::Renderer"),
+        ("proto gfx::Renderer {}", "{"),
+    ] {
+        let tokens = Lexer::new_with_file(source, "proto.wave").tokenize().unwrap();
+        let error = parse_syntax_with_spans(&tokens).unwrap_err();
+        let span = error.span().unwrap();
+        assert_eq!(span.start, source.rfind(offending).unwrap(), "{source}: {error:?}");
+    }
+}
+
+#[test]
+fn member_modifiers_keep_their_own_spans_at_both_method_sites() {
+    let methods = "pub fun first(s: Item) {} priv fun second(s: Item) {}
+                   protected async fun third(s: Item) {} fun protected(s: Item) {}";
+    let source = format!(
+        "pub struct Item {{
+        priv : i32; pub id: i32; priv flags: i32; protected enabled: bool; protected\n: bool;
+        {methods}
+    }} proto Item {{ {methods} }}"
+    );
+    let nodes = parse(&source);
+    let cloned = nodes.clone();
+    for tree in [&nodes, &cloned] {
+        let ASTNode::Struct(item) = tree[0].unspanned() else { panic!("struct") };
+        let ASTNode::ProtoImpl(proto) = tree[1].unspanned() else { panic!("inherent proto") };
+        assert!(proto.contract_segment_spans.is_empty());
+        assert_eq!(item.visibility, Visibility::Public);
+        assert_eq!(
+            item.fields.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
+            ["priv", "id", "flags", "enabled", "protected"]
+        );
+        let fields: Vec<_> = item
+            .field_access
+            .iter()
+            .map(|(index, access)| {
+                let span = access.span.as_ref().unwrap();
+                assert_eq!(&source[span.start..span.end], access.kind.spelling());
+                let field_span = item.field_spans[*index].as_ref().unwrap();
+                assert!(span.end <= field_span.start);
+                (*index, access.kind.spelling())
+            })
+            .collect();
+        assert_eq!(fields, [(1, "pub"), (2, "priv"), (3, "protected")]);
+        for (methods, offset) in
+            [(&item.methods, 0), (&proto.methods, source.find("proto Item").unwrap())]
+        {
+            assert_eq!(methods.len(), 4);
+            for (method, word) in methods.iter().zip(["pub", "priv", "protected"]) {
+                let access = method.member_access.as_ref().unwrap();
+                let span = access.span.as_ref().unwrap();
+                assert_eq!(access.kind.spelling(), word);
+                assert_eq!(&source[span.start..span.end], word);
+                assert!(span.start >= offset);
+            }
+            assert!(methods[2].is_async);
+            assert_eq!(methods[3].name, "protected");
+            assert!(methods[3].member_access.is_none());
+        }
+    }
+}

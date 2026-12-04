@@ -270,11 +270,6 @@ pub fn cache_identity() -> Result<String> {
 }
 
 #[cfg(unix)]
-fn image(work: &Path, provision: bool) -> Result<PathBuf> {
-    image_to(work, work, provision)
-}
-
-#[cfg(unix)]
 fn image_to(cache: &Path, work: &Path, provision: bool) -> Result<PathBuf> {
     let name = config::pin("FREEBSD_IMAGE")?;
     let digest = config::pin("FREEBSD_IMAGE_SHA256")?;
@@ -673,11 +668,12 @@ pub fn main(arguments: &[OsString]) -> Result<i32> {
     #[cfg(unix)]
     if command == "fetch-image" {
         let work = args.path("--work-dir")?.ok_or_else(|| error("missing --work-dir"))?;
+        let cache = args.path("--cache")?.unwrap_or_else(|| work.clone());
         let provision = args.flag("--provision");
         let output = args.path("--github-env")?;
         args.finish()?;
         fs::create_dir_all(&work)?;
-        let path = image(&work, provision)?;
+        let path = image_to(&cache, &work, provision)?;
         let name = path.file_name().unwrap().to_string_lossy();
         if let Some(output) = output {
             storage::validate_output(&output, &crate::runner::protected_inputs(&[])?)?;
@@ -918,6 +914,10 @@ fn validate_package_vm(work: &Path, cache: &Path) -> Result<()> {
     ])
     .checked()?;
     let kvm = fs::OpenOptions::new().read(true).write(true).open("/dev/kvm").is_ok();
+    let boot = Duration::from_secs(240);
+    let setup = Duration::from_secs(900);
+    let validation = Duration::from_secs(1200);
+    let shutdown = Duration::from_secs(60);
     let mut vm = Vm::start(
         vec![
             "qemu-system-x86_64".into(),
@@ -937,15 +937,21 @@ fn validate_package_vm(work: &Path, cache: &Path) -> Result<()> {
             "user,model=virtio-net-pci".into(),
         ],
         work,
-        Duration::from_secs(240),
-        Duration::from_secs(1800),
+        boot,
+        boot + setup + validation + shutdown,
     )?;
     vm.console.boot("amd64")?;
     vm.console.echo_output = true;
-    vm.console.send("mount -uw / && mkdir -p /wave-inputs && mount -t cd9660 /dev/vtbd1 /wave-inputs && sh /wave-inputs/validate.sh; printf '\\nWAVE-PACKAGE-STATUS %s\\n' \"$?\"\n")?;
-    let result = vm
-        .console
-        .expect(r"(?:^|\r?\n)WAVE-PACKAGE-STATUS ([0-9]+)\r?\n", Some(Duration::from_secs(1200)))?;
+    vm.console.send("mount -uw / && mkdir -p /wave-inputs && mount -t cd9660 /dev/vtbd1 /wave-inputs && sh /wave-inputs/provision.sh; printf '\\nWAVE-PROVISION-STATUS %s\\n' \"$?\"\n")?;
+    let result =
+        vm.console.expect(r"(?:^|\r?\n)WAVE-PROVISION-STATUS ([0-9]+)\r?\n", Some(setup))?;
+    if result[1] != "0" {
+        return Err(error(format!("FreeBSD guest provisioning failed (exit {})", result[1])));
+    }
+    vm.console
+        .send("sh /wave-inputs/validate.sh; printf '\\nWAVE-PACKAGE-STATUS %s\\n' \"$?\"\n")?;
+    let result =
+        vm.console.expect(r"(?:^|\r?\n)WAVE-PACKAGE-STATUS ([0-9]+)\r?\n", Some(validation))?;
     if result[1] != "0" {
         return Err(error(format!(
             "FreeBSD package validation failed (exit {}); see {}",
@@ -954,7 +960,7 @@ fn validate_package_vm(work: &Path, cache: &Path) -> Result<()> {
         )));
     }
     vm.console.send("poweroff\n")?;
-    vm.shutdown(Duration::from_secs(60))?;
+    vm.shutdown(shutdown)?;
     Ok(())
 }
 
@@ -1152,15 +1158,24 @@ fn build_package(output: &Path, cache: &Path, provision: bool) -> Result<()> {
         .map(|path| format!("{}\n", quoted(&path.to_string_lossy())))
         .collect::<String>();
     let source_root = quoted(&root.to_string_lossy());
+    // Installer regressions exercise real Git repositories. They need neither the
+    // optional Git tools nor pkg's remote file-ownership search index.
+    fs::write(
+        inputs.join("provision.sh"),
+        r#"#!/bin/sh
+set -eu
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export ASSUME_ALWAYS_YES=yes
+dhclient vtnet0
+pkg bootstrap
+pkg -o PKG_RWHICH_DATABASE=no install -y -r FreeBSD git-tiny
+/usr/local/bin/git --version
+"#,
+    )?;
     let script = format!(
         r#"#!/bin/sh
 set -eu
 export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
-export ASSUME_ALWAYS_YES=yes
-# Git is a runtime prerequisite for the existing installer regression tests.
-dhclient vtnet0
-pkg bootstrap -f
-pkg install -y git
 mkdir -p {source_root} /tmp/wave-runtime
 tar -xf /wave-inputs/source.tar -C {source_root}
 tar -xf /wave-inputs/validation.tar -C /

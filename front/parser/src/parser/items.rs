@@ -17,7 +17,8 @@
 //! generic, and return-type grammar stays consistent across item kinds.
 
 use crate::ast::{
-    ASTNode, ImportNode, ProtoImplNode, StatementNode, StructNode, Visibility, WaveType,
+    ASTNode, FunctionNode, ImportNode, MemberAccess, MemberAccessKind, ProtoImplNode,
+    StatementNode, StructNode, Visibility, WaveType,
 };
 use crate::parser::functions::{
     parse_function, parse_function_with_receiver, parse_generic_param_names,
@@ -101,17 +102,67 @@ pub fn parse_import(tokens: &mut Peekable<Iter<Token>>) -> Result<ASTNode, Parse
     })))
 }
 
+fn parse_member_access(tokens: &mut Peekable<Iter<Token>>) -> Option<MemberAccess> {
+    let token = tokens.peek().copied()?;
+    let kind = match &token.token_type {
+        TokenType::Pub => MemberAccessKind::Public,
+        TokenType::Identifier(word) if word == "priv" => MemberAccessKind::Private,
+        TokenType::Identifier(word) if word == "protected" => MemberAccessKind::Protected,
+        _ => return None,
+    };
+    let mut after = tokens.clone();
+    after.next();
+    skip_ws(&mut after);
+    // A contextual word followed by a colon is the field name itself.
+    if after.peek().is_some_and(|token| token.token_type == TokenType::Colon) {
+        return None;
+    }
+    *tokens = after;
+    Some(MemberAccess { kind, span: token.span.clone() })
+}
+
+fn parse_method(
+    tokens: &mut Peekable<Iter<Token>>,
+    receiver: Option<WaveType>,
+    access: Option<MemberAccess>,
+) -> Result<FunctionNode, ParseError> {
+    let parsed = match receiver {
+        Some(ty) => parse_function_with_receiver(tokens, ty)?,
+        None => parse_function(tokens)?,
+    };
+    let ASTNode::Function(mut method) = parsed else {
+        unreachable!("function parser returns a function node");
+    };
+    method.return_type.get_or_insert(WaveType::Void);
+    method.member_access = access.map(Box::new);
+    Ok(method)
+}
+
 pub fn parse_proto(tokens: &mut Peekable<Iter<Token>>) -> Result<ASTNode, ParseError> {
     let anchor = tokens.peek().copied();
     let context = "proto declaration";
     skip_ws(tokens);
-    let first = crate::expr::identifier(tokens, anchor, "proto name")?;
+    let first_token = tokens.peek().copied();
+    let mut first = crate::expr::identifier(tokens, anchor, "proto name")?;
     skip_ws(tokens);
 
-    // The colon distinguishes a named contract from the existing inherent
-    // method-attachment syntax, without changing how inherent targets lower.
-    let (name, target) = if tokens.peek().is_some_and(|t| t.token_type == TokenType::Colon) {
-        tokens.next();
+    let mut contract_segment_spans = Vec::new();
+    let (name, target) = if tokens
+        .peek()
+        .is_some_and(|t| matches!(t.token_type, TokenType::Colon | TokenType::DoubleColon))
+    {
+        contract_segment_spans.push(first_token.and_then(|t| t.span.clone()));
+        while tokens.peek().is_some_and(|t| t.token_type == TokenType::DoubleColon) {
+            let separator = tokens.next();
+            skip_ws(tokens);
+            let segment_token = tokens.peek().copied();
+            let segment = crate::expr::identifier(tokens, separator, "proto contract path")?;
+            first.push_str("::");
+            first.push_str(&segment);
+            contract_segment_spans.push(segment_token.and_then(|t| t.span.clone()));
+            skip_ws(tokens);
+        }
+        crate::expr::expect_token(tokens, anchor, TokenType::Colon, "':'", context)?;
         skip_ws(tokens);
         let target_anchor = tokens.peek().copied();
         let target_type = crate::types::parse_type_checked(tokens, "proto target type")?;
@@ -133,24 +184,15 @@ pub fn parse_proto(tokens: &mut Peekable<Iter<Token>>) -> Result<ASTNode, ParseE
     let mut methods = Vec::new();
     loop {
         skip_ws(tokens);
+        let access = parse_member_access(tokens);
         match tokens.peek().map(|token| &token.token_type) {
-            Some(TokenType::Rbrace) => {
+            Some(TokenType::Rbrace) if access.is_none() => {
                 tokens.next();
                 break;
             },
             Some(TokenType::Fun | TokenType::Async) => {
-                let parsed = if name.is_some() {
-                    parse_function_with_receiver(tokens, WaveType::Struct(target.clone()))?
-                } else {
-                    parse_function(tokens)?
-                };
-                let ASTNode::Function(mut method) = parsed else {
-                    unreachable!("function parser returns a function node");
-                };
-                if method.return_type.is_none() {
-                    method.return_type = Some(WaveType::Void);
-                }
-                methods.push(method);
+                let receiver = name.as_ref().map(|_| WaveType::Struct(target.clone()));
+                methods.push(parse_method(tokens, receiver, access)?);
             },
             None | Some(TokenType::Eof) if name.is_some() => {
                 return Err(ParseError::expected_at(
@@ -170,7 +212,13 @@ pub fn parse_proto(tokens: &mut Peekable<Iter<Token>>) -> Result<ASTNode, ParseE
             },
         }
     }
-    Ok(ASTNode::ProtoImpl(ProtoImplNode { name, target, methods, visibility: Visibility::Private }))
+    Ok(ASTNode::ProtoImpl(ProtoImplNode {
+        name,
+        contract_segment_spans,
+        target,
+        methods,
+        visibility: Visibility::Private,
+    }))
 }
 
 pub fn parse_struct(tokens: &mut Peekable<Iter<Token>>) -> Result<ASTNode, ParseError> {
@@ -180,20 +228,18 @@ pub fn parse_struct(tokens: &mut Peekable<Iter<Token>>) -> Result<ASTNode, Parse
     crate::expr::expect_token(tokens, anchor, TokenType::Lbrace, "'{'", "struct declaration")?;
     let mut fields = Vec::new();
     let mut field_spans = Vec::new();
+    let mut field_access = Vec::new();
     let mut methods = Vec::new();
     loop {
         skip_ws(tokens);
+        let access = parse_member_access(tokens);
         match tokens.peek().map(|t| &t.token_type) {
-            Some(TokenType::Rbrace) => {
+            Some(TokenType::Rbrace) if access.is_none() => {
                 tokens.next();
                 break;
             },
             Some(TokenType::Fun | TokenType::Async) => {
-                let ASTNode::Function(mut method) = parse_function(tokens)? else { unreachable!() };
-                if method.return_type.is_none() {
-                    method.return_type = Some(WaveType::Void);
-                }
-                methods.push(method);
+                methods.push(parse_method(tokens, None, access)?);
             },
             Some(_) => {
                 let before = tokens.clone();
@@ -209,6 +255,9 @@ pub fn parse_struct(tokens: &mut Peekable<Iter<Token>>) -> Result<ASTNode, Parse
                     "struct field",
                 )?;
                 field_spans.push(lexer::consumed_span(before, tokens));
+                if let Some(access) = access {
+                    field_access.push((fields.len(), access));
+                }
                 fields.push((field_name, ty));
             },
             None => return Err(ParseError::expected_at(None, anchor, "'}'", "struct declaration")),
@@ -219,6 +268,7 @@ pub fn parse_struct(tokens: &mut Peekable<Iter<Token>>) -> Result<ASTNode, Parse
         generic_params,
         fields,
         field_spans,
+        field_access,
         methods,
         visibility: Visibility::Private,
     }))

@@ -332,6 +332,27 @@ pub fn main(arguments: &[OsString]) -> Result<i32> {
     }
 }
 
+fn source_check_passed(
+    output: &crate::process::Output,
+    path: &Path,
+    expected: Option<&(String, String)>,
+) -> bool {
+    if output.failure.is_some() {
+        return false;
+    }
+    let Some((code, label)) = expected else { return output.status == 0 };
+    if output.status != 1 || !output.stdout.is_empty() {
+        return false;
+    }
+    let Ok(stderr) = std::str::from_utf8(&output.stderr) else { return false };
+    let Ok(record) = config::parse_json(stderr) else { return false };
+    record.get("error").is_some_and(|diagnostic| {
+        diagnostic.get_str("code") == Some(code.as_str())
+            && diagnostic.get_str("label") == Some(label.as_str())
+            && diagnostic.get_str("file").map(Path::new) == Some(path)
+    })
+}
+
 fn source_checks(arguments: &[OsString]) -> Result<i32> {
     let mut args = Args::new(arguments);
     let compiler = args.path("--wavec")?.ok_or_else(|| error("missing --wavec"))?;
@@ -350,6 +371,7 @@ fn source_checks(arguments: &[OsString]) -> Result<i32> {
         let manifest = crate::cases::Manifest::load(&crate::root(), true)?;
         let compiler = crate::runner::compiler(Some(compiler.clone()))?;
         for path in manifest.sources(None)? {
+            let metadata = crate::runner::Metadata::parse(&std::fs::read_to_string(&path)?)?;
             let name = path.strip_prefix(&manifest.root)?.to_string_lossy().replace('\\', "/");
             let mut row = Value::object([
                 ("source", Value::string(&name)),
@@ -363,6 +385,14 @@ fn source_checks(arguments: &[OsString]) -> Result<i32> {
                 "--std-root".as_ref(),
                 crate::root().join("std").as_os_str(),
             ]);
+            if let Some((code, label)) = &metadata.expected_check_error {
+                spec.args.push("--error-format=json".into());
+                config::field(
+                    &mut row,
+                    "expected_error",
+                    Value::string(format!("{code}: {label}")),
+                )?;
+            }
             spec.timeout = std::time::Duration::from_secs(15);
             match spec.run() {
                 Ok(output) => {
@@ -374,7 +404,11 @@ fn source_checks(arguments: &[OsString]) -> Result<i32> {
                         "status",
                         Value::string(if output.failure.as_deref() == Some("timeout") {
                             "timeout"
-                        } else if output.status == 0 && output.failure.is_none() {
+                        } else if source_check_passed(
+                            &output,
+                            &path,
+                            metadata.expected_check_error.as_ref(),
+                        ) {
                             "passed"
                         } else {
                             "failed"
@@ -530,4 +564,35 @@ fn windows_host(arguments: &[OsString]) -> Result<i32> {
         }
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::source_check_passed;
+    use crate::process::Output;
+    use std::{path::Path, time::Duration};
+
+    #[test]
+    fn a_negative_source_check_requires_the_exact_diagnostic_and_exit() {
+        let path = Path::new("test.wave");
+        let expected = ("E3001".to_string(), "unsupported member".to_string());
+        let mut output = Output {
+            status: 1,
+            stdout: Vec::new(),
+            stderr:
+                br#"{"error":{"file":"test.wave","code":"E3001","label":"unsupported member"}}"#
+                    .to_vec(),
+            failure: None,
+            elapsed: Duration::ZERO,
+        };
+        assert!(source_check_passed(&output, path, Some(&expected)));
+        assert!(!source_check_passed(&output, Path::new("other.wave"), Some(&expected)));
+        assert!(!source_check_passed(&output, path, Some(&("E3001".into(), "other".into()))));
+        assert!(!source_check_passed(&output, path, None));
+        output.status = 0;
+        assert!(!source_check_passed(&output, path, Some(&expected)));
+        output.status = 1;
+        output.failure = Some("timeout".into());
+        assert!(!source_check_passed(&output, path, Some(&expected)));
+    }
 }

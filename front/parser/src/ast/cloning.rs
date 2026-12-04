@@ -54,6 +54,7 @@ fn take(nodes: &mut std::vec::IntoIter<ASTNode>, count: usize) -> Vec<ASTNode> {
 fn function(n: &FunctionNode, nodes: &mut std::vec::IntoIter<ASTNode>) -> FunctionNode {
     FunctionNode {
         is_async: n.is_async,
+        member_access: n.member_access.clone(),
         span: n.span.clone(),
         name: n.name.clone(),
         generic_params: n.generic_params.clone(),
@@ -130,11 +131,13 @@ impl Clone for ASTNode {
                     generic_params: n.generic_params.clone(),
                     fields: n.fields.clone(),
                     field_spans: n.field_spans.clone(),
+                    field_access: n.field_access.clone(),
                     methods: n.methods.iter().map(|n| function(n, &mut nodes)).collect(),
                     visibility: n.visibility,
                 }),
                 ASTNode::ProtoImpl(n) => ASTNode::ProtoImpl(ProtoImplNode {
                     name: n.name.clone(),
+                    contract_segment_spans: n.contract_segment_spans.clone(),
                     target: n.target.clone(),
                     methods: n.methods.iter().map(|n| function(n, &mut nodes)).collect(),
                     visibility: n.visibility,

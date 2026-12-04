@@ -101,6 +101,83 @@ impl Drop for Case {
 }
 
 #[test]
+fn explicit_member_access_is_syntax_only_in_check_and_build() {
+    let case = Case::new();
+    for modifier in ["pub", "priv", "protected"] {
+        for declaration in [
+            format!("struct Unused<T> {{ {modifier} value: T; }}"),
+            format!("struct Item {{ {modifier} fun read(s: Item) {{}} }}"),
+            format!("struct Item {{}} proto Item {{ {modifier} fun read(s: Item) {{}} }}"),
+        ] {
+            let source = format!("{declaration}\nfun main() {{}}");
+            let message = format!("member access modifier `{modifier}`");
+            let error = case.error(&source, modifier, &message);
+            let detail = error.get("error").unwrap();
+            assert_eq!(detail.get_str("code"), Some("E3001"));
+            assert_eq!(
+                detail.get("span").unwrap().get_u64("end"),
+                Some((source.find(modifier).unwrap() + modifier.len()) as u64)
+            );
+        }
+    }
+    case.valid(
+        "pub struct Item { priv: i32; fun read(s: Item) -> i32 { return s.priv; } }
+                pub fun value() -> i32 { var s: Item = Item { priv: 4 }; return s.read(); }
+                fun main() {}",
+    );
+}
+
+#[test]
+fn imported_member_access_reports_the_declaration_file() {
+    let case = Case::new();
+    fs::write(case.root.join("library.wave"), "pub struct Item { protected value: i32; }").unwrap();
+    fs::write(
+        case.root.join("main.wave"),
+        "import(\"./library\")::{Item}; fun main() { var x: Item; }",
+    )
+    .unwrap();
+    for command in ["check", "build"] {
+        let output =
+            case.run(&[command, "main.wave", "--target", &case.target, "--error-format=json"]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let record = wson::parse_json(std::str::from_utf8(&output.stderr).unwrap().trim()).unwrap();
+        let error = record.get("error").unwrap();
+        assert!(error.get_str("message").unwrap().contains("member access modifier `protected`"));
+        assert!(error.get_str("file").unwrap().ends_with("library.wave"));
+        assert_eq!(error.get_u64("column"), Some(19));
+    }
+}
+
+#[test]
+fn syntax_only_output_exposes_member_modifiers_and_qualified_contracts() {
+    let case = Case::new();
+    let source = include_str!("cases/shared/test145.wave");
+    fs::write(case.root.join("main.wave"), source).unwrap();
+    let output =
+        case.run(&["build", "main.wave", "--emit=ast", "--ast-format=json", "--out-dir", "."]);
+    assert!(output.status.success(), "{output:?}");
+    let ast =
+        wson::parse_json(&fs::read_to_string(case.root.join("main.ast.json")).unwrap()).unwrap();
+    let nodes = ast.get_arr("nodes").unwrap();
+    let fields = nodes[0].get_arr("field_access").unwrap();
+    let Value::Array(entry) = &fields[0] else { panic!("field and modifier") };
+    assert_eq!(entry[0], Value::integer(1));
+    assert_eq!(entry[1].get_str("modifier"), Some("priv"));
+    assert_eq!(nodes[1].get_str("name"), Some("gfx::Renderer"));
+    let segments = nodes[1].get_arr("contract_segment_spans").unwrap();
+    let names: Vec<_> = segments
+        .iter()
+        .map(|span| {
+            &source[span.get_u64("start").unwrap() as usize..span.get_u64("end").unwrap() as usize]
+        })
+        .collect();
+    assert_eq!(names, ["gfx", "Renderer"]);
+    let methods = nodes[1].get_arr("methods").unwrap();
+    assert_eq!(methods[0].get("member_access").unwrap().get_str("modifier"), Some("protected"));
+    case.error(source, "priv value", "member access modifier `priv`");
+}
+
+#[test]
 fn keyword_migrations_keep_the_original_token_and_help() {
     let case = Case::new();
     for declaration in ["let value: i32 = 1;", "let mut value: i32 = 1;"] {

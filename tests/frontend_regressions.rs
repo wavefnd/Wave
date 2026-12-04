@@ -50,6 +50,60 @@ fn successful(output: &Output) {
     );
 }
 
+#[cfg(any(feature = "llvm-target-core64", feature = "llvm-target-all"))]
+#[test]
+fn contextual_object_words_execute_as_existing_identifiers() {
+    use std::fmt::Write;
+
+    let dir = directory();
+    let path = dir.join("names.wave");
+    let mut declarations = String::new();
+    let mut main = String::from("fun main() -> i32 {\n");
+    for (index, word) in [
+        "init",
+        "deinit",
+        "priv",
+        "protected",
+        "virtual",
+        "abstract",
+        "override",
+        "final",
+        "super",
+        "dyn",
+        "op",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let value = index + 1;
+        writeln!(
+            declarations,
+            "struct Slot{index} {{ {word}: i32; }}
+            fun {word}(s: ptr<Slot{index}>) -> i32 {{ return s.{word}; }}
+            fun arg{index}({word}: i32) -> i32 {{ return {word}; }}
+            fun local{index}() -> i32 {{ var {word}: i32 = {value}; return {word}; }}"
+        )
+        .unwrap();
+        writeln!(
+            main,
+            "var s{index}: Slot{index} = Slot{index} {{ {word}: local{index}() }};
+            if (arg{index}({word}(&s{index})) != {value}) {{ return {value}; }}"
+        )
+        .unwrap();
+    }
+    main.push_str("return 0;\n}\n");
+    declarations.push_str(&main);
+    std::fs::write(&path, declarations).unwrap();
+    successful(&native_wave(&[
+        OsStr::new("build"),
+        path.as_os_str(),
+        OsStr::new("--run"),
+        OsStr::new("--out-dir"),
+        dir.as_os_str(),
+    ]));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn runner_check_preserves_frontend_results_without_requesting_artifacts() {
     let dir = directory();

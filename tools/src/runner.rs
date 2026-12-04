@@ -21,6 +21,7 @@ pub struct Metadata {
     pub emit: String,
     pub freestanding: bool,
     pub expected_exit: i32,
+    pub expected_check_error: Option<(String, String)>,
     pub udp_input: bool,
     pub stdin: Option<String>,
     pub stdin_file: Option<String>,
@@ -46,6 +47,7 @@ impl Default for Metadata {
             emit: "obj".into(),
             freestanding: false,
             expected_exit: 0,
+            expected_check_error: None,
             udp_input: false,
             stdin: None,
             stdin_file: None,
@@ -119,6 +121,19 @@ impl Metadata {
                 "emit" => metadata.emit = value.to_lowercase(),
                 "freestanding" => metadata.freestanding = boolean(value)?,
                 "expected-exit" => metadata.expected_exit = value.parse()?,
+                "check-error" => {
+                    let (code, label) = value.split_once(": ").ok_or_else(|| {
+                        error("check-error requires a diagnostic code and an exact label")
+                    })?;
+                    if code.len() != 5
+                        || !code.starts_with('E')
+                        || !code[1..].bytes().all(|b| b.is_ascii_digit())
+                        || label.is_empty()
+                    {
+                        return Err(error("invalid check-error diagnostic"));
+                    }
+                    metadata.expected_check_error = Some((code.to_string(), label.to_string()));
+                },
                 "udp-input" => metadata.udp_input = boolean(value)?,
                 "stdin" => metadata.stdin = Some(value.to_string()),
                 "stdin-file" => metadata.stdin_file = Some(value.to_string()),
@@ -163,8 +178,11 @@ impl Metadata {
         {
             return Err(error("artifact metadata requires compile runner"));
         }
-        if !["obj", "asm", "ir", "bc"].contains(&metadata.emit.as_str()) {
+        if !["obj", "asm", "ir", "bc", "ast"].contains(&metadata.emit.as_str()) {
             return Err(error("invalid artifact emit mode"));
+        }
+        if metadata.expected_check_error.is_some() && metadata.emit != "ast" {
+            return Err(error("check-error requires a syntax-only AST case"));
         }
         let fixtures = [
             &metadata.stdin_file,
@@ -451,6 +469,12 @@ fn verify_artifact(path: &Path, metadata: &Metadata, target: Option<&str>) -> Re
     if !path.is_file() {
         return Err(error(format!("compiler did not produce artifact {}", path.display())));
     }
+    if metadata.emit == "ast" {
+        let ast = config::read_json(path)?;
+        if ast.get_str("stage") != Some("parsed") || ast.get_arr("nodes").is_none() {
+            return Err(error("expected a parsed Wave AST"));
+        }
+    }
     if metadata.emit == "obj" {
         if target.is_some_and(|v| v.starts_with("wasm"))
             || metadata.object_arch.as_deref().is_some_and(|a| a.starts_with("wasm"))
@@ -560,6 +584,7 @@ fn run_one(source: &Path, metadata: &Metadata, options: &Options, row: &mut Valu
     }
     let emit = if compile { metadata.emit.as_str() } else { "exe" };
     let suffix = match emit {
+        "ast" => "ast.json",
         "obj" => "o",
         "asm" => "s",
         "ir" => "ll",
@@ -596,6 +621,9 @@ fn run_one(source: &Path, metadata: &Metadata, options: &Options, row: &mut Valu
     }
     if compile {
         args.push(format!("--emit={emit}").into());
+        if emit == "ast" {
+            args.push("--ast-format=json".into());
+        }
     } else if ["qemu", "wasm"].contains(&mode) {
         args.push("--emit=obj,bin".into());
     }

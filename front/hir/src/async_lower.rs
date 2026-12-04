@@ -645,6 +645,7 @@ fn function(
 ) -> FunctionNode {
     FunctionNode {
         is_async: false,
+        member_access: None,
         span: None,
         name,
         generic_params: vec![],
@@ -679,6 +680,7 @@ fn emit_frame(
         name: frame_name,
         generic_params: vec![],
         field_spans: vec![None; fields.len()],
+        field_access: Vec::new(),
         fields,
         methods: vec![],
         visibility: Visibility::Private,

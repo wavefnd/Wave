@@ -1,0 +1,29 @@
+// wave-test: mode=run, runtime=portable
+// Contextual object-model words are ordinary names here.
+struct Slot {
+    priv: i32;
+    protected: i32;
+
+    fun init(self: Slot) -> i32 {
+        return self.priv + self.protected;
+    }
+}
+
+proto Slot {
+    fun deinit(self: ptr<Slot>, op: i32) {
+        self.protected += op;
+    }
+}
+
+fun virtual(abstract: i32, override: i32) -> i32 {
+    var final: i32 = abstract + override;
+    return final;
+}
+
+fun main() -> i32 {
+    var super: Slot = Slot { priv: 2, protected: 3 };
+    var dyn: i32 = virtual(4, 5);
+    (&super).deinit(dyn);
+    if (super.init() != 14) { return 1; }
+    return 0;
+}
