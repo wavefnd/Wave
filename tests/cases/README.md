@@ -6,6 +6,11 @@ supported targets and their CI execution.
 
 Run `build-tools/wave-tools test` from the repository root.
 
+Case 144 executes contextual object words as identifiers. Case 145 uses
+`emit=ast` to exercise syntax that semantic checking must reject. Its
+`check-error` metadata gives the exact diagnostic code and label expected
+from `wavec check`. The case runner also requires a valid parsed AST.
+
 `shared/test142.wave` exercises `std::env` boundaries using only the variables
 in `tests/fixtures/env_boundaries.json`: missing and empty values, UTF-8 bytes,
 capacity errors, signed integer limits and defaults. Its `env-file` metadata
