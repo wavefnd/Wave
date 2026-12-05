@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 use crate::{error, Result};
 use std::ffi::OsString;
+use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -174,28 +175,40 @@ pub fn main(arguments: &[OsString]) -> Result<i32> {
         spec.cwd = cwd;
         spec.stream = !capture;
         let output = spec.run()?;
+        let status = if output.status < 0 { 128 - output.status } else { output.status };
         if capture {
-            print!("{}", output.text_stdout());
+            let stdout_result = utils::cli_output::stdout().and_then(|mut stdout| {
+                write!(stdout, "{}", output.text_stdout())?;
+                stdout.flush()
+            });
             eprint!("{}", output.text_stderr());
+            if let Err(error) = stdout_result {
+                if output.failure.is_none() && status == 0 {
+                    return Err(error.into());
+                }
+                eprintln!("wave-tools: could not write captured stdout: {error}");
+            }
         }
         if let Some(reason) = output.failure {
             return Err(error(reason));
         }
-        return Ok(if output.status < 0 { 128 - output.status } else { output.status });
+        return Ok(status);
     }
     if command == "--help" || command == "help" {
-        println!("wave-tools: native Wave build, test and distribution contracts");
-        println!("  config version|rust-version|build-inputs");
-        println!("  matrix [--json] [--github-output PATH]");
-        println!("  test|corpus --wavec PATH [--target-id ID] [--report-json PATH]");
-        println!("  check std-policy|std-inputs|case-sources|binary|crt|extracted-package|ci-jobs|release-assets");
-        println!("  maintain format|std-api|maintainers|unicode|verify-patch");
-        println!("  build-cargo|package|install|clean");
-        println!("  prepare host|cross|loongarch|std|pins|tooling");
-        println!("  sdk|freebsd|native-std|msvc-acceptance|diagnose-windows-arm64");
-        println!("  ci artifact|report|runtime-evidence");
-        println!("  release|nightly --stage STAGE [--publish]");
-        println!("  exec [--timeout SECONDS] [--output-limit BYTES] -- COMMAND ...");
+        let mut stdout = utils::cli_output::stdout()?;
+        writeln!(stdout, "wave-tools: native Wave build, test and distribution contracts")?;
+        writeln!(stdout, "  config version|rust-version|build-inputs")?;
+        writeln!(stdout, "  matrix [--json] [--github-output PATH]")?;
+        writeln!(stdout, "  test|corpus --wavec PATH [--target-id ID] [--report-json PATH]")?;
+        writeln!(stdout, "  check std-policy|std-inputs|case-sources|binary|crt|extracted-package|ci-jobs|release-assets")?;
+        writeln!(stdout, "  maintain format|std-api|maintainers|unicode|verify-patch")?;
+        writeln!(stdout, "  build-cargo|package|install|clean")?;
+        writeln!(stdout, "  prepare host|cross|loongarch|std|pins|tooling")?;
+        writeln!(stdout, "  sdk|freebsd|native-std|msvc-acceptance|diagnose-windows-arm64")?;
+        writeln!(stdout, "  ci artifact|report|runtime-evidence")?;
+        writeln!(stdout, "  release|nightly --stage STAGE [--publish]")?;
+        writeln!(stdout, "  exec [--timeout SECONDS] [--output-limit BYTES] -- COMMAND ...")?;
+        stdout.flush()?;
         return Ok(0);
     }
     Err(error(format!("unknown command: {}", command.to_string_lossy())))
