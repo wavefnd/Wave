@@ -594,7 +594,7 @@ fn dispatch_print(
     target_arg: Option<&str>,
     format: PrintFormat,
 ) -> Result<(), CliError> {
-    let mut stdout = utils::cli_output::stdout();
+    let mut stdout = utils::cli_output::stdout()?;
     if global.whale.enabled {
         let values = match item {
             "target-list" | "supported-targets" => vec!["x86_64-unknown-linux-gnu"],
@@ -623,7 +623,7 @@ fn dispatch_print(
 }
 
 fn dispatch_print_human(global: &Global, item: &str, target: &str) -> Result<(), CliError> {
-    let mut stdout = utils::cli_output::stdout();
+    let mut stdout = utils::cli_output::stdout()?;
     match item {
         "host-target" | "default-target" => {
             writeln!(stdout, "{}", host_target_triple())?;
@@ -712,7 +712,7 @@ fn dispatch_print_human(global: &Global, item: &str, target: &str) -> Result<(),
 }
 
 fn dispatch_print_json(global: &Global, item: &str, target: &str) -> Result<(), CliError> {
-    let mut stdout = utils::cli_output::stdout();
+    let mut stdout = utils::cli_output::stdout()?;
     match item {
         "vex-capabilities" => {
             writeln!(
@@ -4208,7 +4208,7 @@ fn target_spec_info(global: &Global, target: &str) -> TargetSpecInfo {
 }
 
 fn print_target_spec_human(global: &Global, target: &str) -> io::Result<()> {
-    let mut stdout = utils::cli_output::stdout();
+    let mut stdout = utils::cli_output::stdout()?;
     let spec = target_spec_info(global, target);
     let target_global = global_with_target(global, target);
     let sysroot = effective_sysroot_selection(global, target)
@@ -4651,7 +4651,9 @@ fn default_std_path(global: &Global) -> Option<String> {
 }
 
 pub fn print_usage() -> io::Result<()> {
-    write_usage(&mut utils::cli_output::stdout())
+    let mut stdout = utils::cli_output::stdout()?;
+    write_usage(&mut stdout)?;
+    stdout.flush()
 }
 
 fn write_usage(stdout: &mut impl Write) -> io::Result<()> {
@@ -4667,7 +4669,7 @@ pub fn print_version() -> io::Result<()> {
 }
 
 fn print_version_for_backend(whale: bool) -> io::Result<()> {
-    let mut stdout = utils::cli_output::stdout();
+    let mut stdout = utils::cli_output::stdout()?;
     let os = format!("({})", get_os_pretty_name()).color("117,117,117");
 
     writeln!(
@@ -4685,11 +4687,11 @@ fn print_version_for_backend(whale: bool) -> io::Result<()> {
     } else {
         writeln!(stdout, "{}", "  backend: unknown backend".color("117,117,117"))?;
     }
-    Ok(())
+    stdout.flush()
 }
 
 pub fn print_help() -> io::Result<()> {
-    let mut stdout = utils::cli_output::stdout();
+    let mut stdout = utils::cli_output::stdout()?;
     writeln!(stdout, "Build-system contracts: --package-graph-stdin, --remap-path-prefix=<real>=<logical>; print vex-capabilities --format=json")?;
     writeln!(stdout, "{}", "Wave Compiler".color("145,161,2"))?;
     write_usage(&mut stdout)?;
@@ -4897,7 +4899,7 @@ pub fn print_help() -> io::Result<()> {
         "  {:<24} Machine-readable print output for Vex/tooling",
         "--format=json".color("38,139,235")
     )?;
-    Ok(())
+    stdout.flush()
 }
 
 #[cfg(all(test, any(feature = "llvm-target-riscv", feature = "llvm-target-loongarch")))]

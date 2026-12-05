@@ -234,7 +234,7 @@ fn capture(
 ) -> thread::JoinHandle<std::io::Result<Vec<u8>>> {
     thread::spawn(move || {
         let mut stdout_log = stdout_log;
-        let mut stdout = utils::cli_output::stdout();
+        let mut stdout = (stream && !stderr).then(utils::cli_output::stdout).transpose()?;
         let mut bytes = Vec::new();
         let mut buffer = [0; 16 * 1024];
         loop {
@@ -250,12 +250,10 @@ fn capture(
                     .map_err(|_| std::io::Error::other("log mutex poisoned"))?
                     .write_all(&buffer[..count])?;
             }
-            if stream {
-                if stderr {
-                    std::io::stderr().write_all(&buffer[..count])?;
-                } else {
-                    stdout.write_all(&buffer[..count])?;
-                }
+            if let Some(stdout) = &mut stdout {
+                stdout.write_all(&buffer[..count])?;
+            } else if stream && stderr {
+                std::io::stderr().write_all(&buffer[..count])?;
             }
             let retained = (limit.saturating_sub(bytes.len())).min(count);
             bytes.extend_from_slice(&buffer[..retained]);
@@ -263,7 +261,7 @@ fn capture(
                 overflow.store(true, Ordering::SeqCst);
             }
         }
-        if stream && !stderr {
+        if let Some(stdout) = &mut stdout {
             stdout.flush()?;
         }
         Ok(bytes)

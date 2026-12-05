@@ -177,9 +177,10 @@ pub fn main(arguments: &[OsString]) -> Result<i32> {
         let output = spec.run()?;
         let status = if output.status < 0 { 128 - output.status } else { output.status };
         if capture {
-            let mut stdout = utils::cli_output::stdout();
-            let stdout_result =
-                write!(stdout, "{}", output.text_stdout()).and_then(|()| stdout.flush());
+            let stdout_result = utils::cli_output::stdout().and_then(|mut stdout| {
+                write!(stdout, "{}", output.text_stdout())?;
+                stdout.flush()
+            });
             eprint!("{}", output.text_stderr());
             if let Err(error) = stdout_result {
                 if output.failure.is_none() && status == 0 {
@@ -194,7 +195,7 @@ pub fn main(arguments: &[OsString]) -> Result<i32> {
         return Ok(status);
     }
     if command == "--help" || command == "help" {
-        let mut stdout = utils::cli_output::stdout();
+        let mut stdout = utils::cli_output::stdout()?;
         writeln!(stdout, "wave-tools: native Wave build, test and distribution contracts")?;
         writeln!(stdout, "  config version|rust-version|build-inputs")?;
         writeln!(stdout, "  matrix [--json] [--github-output PATH]")?;
@@ -207,6 +208,7 @@ pub fn main(arguments: &[OsString]) -> Result<i32> {
         writeln!(stdout, "  ci artifact|report|runtime-evidence")?;
         writeln!(stdout, "  release|nightly --stage STAGE [--publish]")?;
         writeln!(stdout, "  exec [--timeout SECONDS] [--output-limit BYTES] -- COMMAND ...")?;
+        stdout.flush()?;
         return Ok(0);
     }
     Err(error(format!("unknown command: {}", command.to_string_lossy())))

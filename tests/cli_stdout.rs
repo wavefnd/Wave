@@ -6,9 +6,10 @@ use std::{fs::File, io};
 const WAVEC: &str = env!("CARGO_BIN_EXE_wavec");
 
 #[test]
-fn help_and_print_handle_a_closed_stdout_reader() {
+fn help_version_and_print_handle_a_closed_stdout_reader() {
     let cases: &[(&[&str], &str)] = &[
         (&["--help"], "Wave Compiler"),
+        (&["--version"], "wavec"),
         (&["print", "host-target"], "-"),
         (&["print", "supported-targets", "--format=json"], "["),
     ];
