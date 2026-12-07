@@ -119,6 +119,44 @@ fun main() -> i32 { return narrow(257); }
 }
 
 #[test]
+fn booleans_zero_extend_before_unsigned_conversion_to_floats() {
+    let case = Case::new(
+        "bool-float",
+        r#"
+fun flag() -> bool { return true; }
+fun from_variable(value: bool) -> f64 { return value as f64; }
+fun from_false() -> f32 { return false as f32; }
+fun chained() -> f64 { return (flag() as f32) as f64; }
+fun main() -> i32 {
+    var upper: f64 = from_variable(true);
+    var lower: f32 = from_false();
+    var converted: f64 = chained();
+    return 0;
+}
+"#,
+    );
+    let ir = case.ir();
+    assert!(ir.contains("const bool true"), "{ir}");
+    assert!(ir.contains("const bool false"), "{ir}");
+    assert!(ir.contains("zext bool"), "{ir}");
+    assert!(ir.contains("itof_u u8"), "{ir}");
+    assert!(ir.contains("to f32"), "{ir}");
+    assert!(ir.contains("to f64"), "{ir}");
+    assert!(ir.contains("fext f32"), "{ir}");
+    let extended = ir.find("zext bool").expect(&ir);
+    let converted = ir.find("itof_u u8").expect(&ir);
+    let widened = ir.find("fext f32").expect(&ir);
+    assert!(extended < converted && converted < widened, "{ir}");
+    let flag_calls = ir.lines().filter(|line| line.contains("call whale bool")).count();
+
+    assert_eq!(flag_calls, 1, "{ir}");
+    for backend in [vec!["--whale", "check", "main.wave"], vec!["check", "main.wave"]] {
+        let out = case.run(&backend);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
+#[test]
 fn floating_bool_uses_unordered_nonzero_and_preserves_negative_zero() {
     let case = Case::new(
         "float",

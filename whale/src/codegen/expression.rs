@@ -176,6 +176,12 @@ impl Lowerer<'_> {
             ConversionKind::FloatExtend => CastOp::FExt,
             ConversionKind::FloatTruncate => CastOp::FTrunc,
             ConversionKind::SignedToFloat => CastOp::IToF_S,
+            ConversionKind::UnsignedToFloat if src_ty == Type::Bool => {
+                // Whale has no Bool-to-float cast. Zero-extend the 0/1 value to
+                // an unsigned integer first, matching the bool-to-integer path.
+                let extended = self.cast_value(CastOp::ZExt, input, Type::U8);
+                return Ok(self.cast_value(CastOp::IToF_U, extended, dst_ty));
+            },
             ConversionKind::UnsignedToFloat => CastOp::IToF_U,
             ConversionKind::IntegerToBool => {
                 let zero = self.literal(&Literal::Int("0".into()), &conversion.source_type)?;
